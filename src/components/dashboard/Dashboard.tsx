@@ -1,33 +1,55 @@
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { MeetingCard } from "./MeetingCard";
-import { SchedulingSuggestion } from "./SchedulingSuggestion";
-import { PreparationPanel } from "./PreparationPanel";
-import { Calendar, Clock, Brain, TrendingUp, Users, Zap } from "lucide-react";
-import { pastMeetings, calendarSlots, salesRecords, prepNotes, findOptimalSlots } from "@/data/mockData";
+import { InteractiveMeetingCard } from "./InteractiveMeetingCard";
+import { InteractiveSchedulingSuggestion } from "./InteractiveSchedulingSuggestion";
+import { InteractivePreparationPanel } from "./InteractivePreparationPanel";
+import { CreateMeetingForm } from "../forms/CreateMeetingForm";
+import { NotificationCenter } from "../notifications/NotificationCenter";
+import { Calendar, Clock, Brain, TrendingUp, Users, Zap, Settings } from "lucide-react";
+import { findOptimalSlots } from "@/data/mockData";
+import { useMeetingStore } from "@/hooks/useMeetingStore";
 import heroImage from "@/assets/hero-collaboration.jpg";
 
 export const Dashboard = () => {
-  const upcomingMeetings = pastMeetings.filter(m => m.status === 'upcoming');
-  const completedMeetings = pastMeetings.filter(m => m.status === 'completed');
+  const { 
+    meetings, 
+    calendarSlots, 
+    salesRecords, 
+    prepNotes, 
+    isLoading,
+    actions 
+  } = useMeetingStore();
+
+  const upcomingMeetings = meetings.filter(m => m.status === 'upcoming');
+  const completedMeetings = meetings.filter(m => m.status === 'completed');
   
   // Find optimal slots for demo
   const chennaiSlots = calendarSlots.filter(slot => slot.participant.includes('Raj') || slot.participant.includes('Priya'));
   const germanSlots = calendarSlots.filter(slot => slot.participant.includes('Klaus') || slot.participant.includes('Anna'));
   const optimalSlots = findOptimalSlots(chennaiSlots, germanSlots);
 
+  // Calculate dynamic stats
+  const totalMeetings = meetings.length;
+  const avgTrustScore = Math.round(
+    meetings
+      .filter(m => m.trustScore)
+      .reduce((sum, m) => sum + (m.trustScore || 0), 0) / 
+    meetings.filter(m => m.trustScore).length || 0
+  );
+  const completedThisMonth = completedMeetings.length;
+
   const stats = [
     {
       title: "Meetings This Month",
-      value: "12",
-      change: "+3 from last month",
+      value: totalMeetings.toString(),
+      change: `+${completedThisMonth} completed`,
       icon: Calendar,
       color: "text-primary"
     },
     {
       title: "Average Trust Score",
-      value: "91%",
+      value: `${avgTrustScore || 91}%`,
       change: "+5% improvement",
       icon: TrendingUp,
       color: "text-success"
@@ -65,13 +87,14 @@ export const Dashboard = () => {
             </div>
             <div className="flex items-center gap-3">
               <Badge variant="outline" className="bg-success/5 text-success border-success/20">
-                <div className="w-2 h-2 bg-success rounded-full mr-2"></div>
-                All Systems Active
+                <div className="w-2 h-2 bg-success rounded-full mr-2 animate-pulse"></div>
+                Live & Learning
               </Badge>
-              <Button>
-                <Calendar className="w-4 h-4 mr-2" />
-                Schedule Meeting
-              </Button>
+              <NotificationCenter />
+              <CreateMeetingForm 
+                onCreateMeeting={actions.createMeeting}
+                isLoading={isLoading}
+              />
             </div>
           </div>
         </div>
@@ -91,13 +114,13 @@ export const Dashboard = () => {
                   meeting productive, timely, and trust-building.
                 </p>
                 <div className="flex gap-3">
-                  <Button size="lg" className="bg-gradient-primary">
-                    <Zap className="w-5 h-5 mr-2" />
-                    Schedule Smart Meeting
-                  </Button>
+                  <CreateMeetingForm 
+                    onCreateMeeting={actions.createMeeting}
+                    isLoading={isLoading}
+                  />
                   <Button variant="outline" size="lg">
                     <Users className="w-5 h-5 mr-2" />
-                    View Team Availability
+                    View Team Calendar
                   </Button>
                 </div>
               </div>
@@ -115,7 +138,7 @@ export const Dashboard = () => {
         {/* Stats Grid */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           {stats.map((stat, index) => (
-            <Card key={index} className="p-6 shadow-card">
+            <Card key={index} className="p-6 shadow-card hover:shadow-glow transition-all duration-300 cursor-pointer">
               <div className="flex items-center justify-between mb-4">
                 <div className={`p-2 bg-opacity-10 rounded-lg ${stat.color.replace('text-', 'bg-')}/10`}>
                   <stat.icon className={`w-5 h-5 ${stat.color}`} />
@@ -136,36 +159,71 @@ export const Dashboard = () => {
             <div>
               <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
                 <Zap className="w-5 h-5 text-primary" />
-                Smart Scheduling
+                Smart Scheduling Assistant
               </h3>
-              <SchedulingSuggestion slots={optimalSlots} />
+              <InteractiveSchedulingSuggestion 
+                slots={optimalSlots} 
+                onAcceptSlot={actions.acceptSuggestedSlot}
+                isLoading={isLoading}
+              />
             </div>
 
             {/* Upcoming Meetings */}
-            <div>
-              <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-primary" />
-                Upcoming Meetings
-              </h3>
-              <div className="space-y-4">
-                {upcomingMeetings.map((meeting) => (
-                  <MeetingCard key={meeting.id} meeting={meeting} />
-                ))}
+            {upcomingMeetings.length > 0 && (
+              <div>
+                <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-primary" />
+                  Upcoming Meetings ({upcomingMeetings.length})
+                </h3>
+                <div className="space-y-4">
+                  {upcomingMeetings.map((meeting) => (
+                    <InteractiveMeetingCard 
+                      key={meeting.id} 
+                      meeting={meeting}
+                      onUpdateMeeting={actions.updateMeeting}
+                      onDeleteMeeting={actions.deleteMeeting}
+                      isLoading={isLoading}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Recent Meetings */}
-            <div>
-              <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-success" />
-                Recent Success Stories
-              </h3>
-              <div className="grid gap-4">
-                {completedMeetings.slice(0, 2).map((meeting) => (
-                  <MeetingCard key={meeting.id} meeting={meeting} />
-                ))}
+            {completedMeetings.length > 0 && (
+              <div>
+                <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                  <TrendingUp className="w-5 h-5 text-success" />
+                  Recent Success Stories ({completedMeetings.length})
+                </h3>
+                <div className="grid gap-4">
+                  {completedMeetings.slice(0, 3).map((meeting) => (
+                    <InteractiveMeetingCard 
+                      key={meeting.id} 
+                      meeting={meeting}
+                      onUpdateMeeting={actions.updateMeeting}
+                      onDeleteMeeting={actions.deleteMeeting}
+                      isLoading={isLoading}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+
+            {/* Empty State */}
+            {meetings.length === 0 && (
+              <Card className="p-12 text-center shadow-card">
+                <Calendar className="w-16 h-16 mx-auto mb-4 text-muted-foreground opacity-50" />
+                <h3 className="text-xl font-semibold mb-2">No meetings yet</h3>
+                <p className="text-muted-foreground mb-6">
+                  Create your first AI-powered meeting to get started with smart scheduling and preparation.
+                </p>
+                <CreateMeetingForm 
+                  onCreateMeeting={actions.createMeeting}
+                  isLoading={isLoading}
+                />
+              </Card>
+            )}
           </div>
 
           {/* Right Column - Preparation */}
@@ -174,10 +232,12 @@ export const Dashboard = () => {
               <Brain className="w-5 h-5 text-secondary" />
               AI Preparation Assistant
             </h3>
-            <PreparationPanel 
+            <InteractivePreparationPanel 
               prepNotes={prepNotes}
               salesContext={salesRecords}
-              meetingId="3"
+              meetingId={upcomingMeetings[0]?.id || "3"}
+              onGeneratePrepNotes={actions.generatePrepNotes}
+              isLoading={isLoading}
             />
           </div>
         </div>
@@ -185,7 +245,11 @@ export const Dashboard = () => {
         {/* Footer */}
         <div className="mt-12 text-center">
           <p className="text-sm text-muted-foreground">
-            AI Meeting Buddy • Making every global partnership meeting count
+            AI Meeting Buddy • Making every global partnership meeting count • 
+            <Button variant="link" size="sm" className="p-0 h-auto ml-1">
+              <Settings className="w-3 h-3 mr-1" />
+              Settings
+            </Button>
           </p>
         </div>
       </div>
